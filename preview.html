@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="UTF-8">
+<title>Klasseværelse Simulator – Restart</title>
+<style>
+  body { font-family: sans-serif; text-align: center; padding: 30px; background-color: #f5f5f5; }
+  #classroom { width: 600px; height: 400px; margin: 20px auto; border: 3px solid #333; position: relative; background-color: #fff; overflow: hidden; }
+  .student { width: 24px; height: 24px; position: absolute; font-size: 20px; line-height: 24px; cursor: default; }
+  #window { width: 60px; height: 60px; position: absolute; top: 10px; right: 10px; border: 2px solid #333; background-color: #87ceeb; display: none; }
+  #door { width: 60px; height: 80px; position: absolute; bottom: 0; left: 10px; border: 2px solid #333; background-color: #654321; }
+  #co2BarContainer { width: 80%; height: 30px; border: 2px solid #333; margin: 15px auto; position: relative; background-color: #eee; border-radius: 5px; }
+  #co2Bar { height: 100%; width: 0%; background-color: green; border-radius: 5px; transition: width 0.3s, background-color 0.3s; }
+  #co2Text { margin-top: 10px; font-size: 20px; }
+  #gameOverScreen {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    background-color: rgba(0,0,0,0.8); color: white; font-size: 28px;
+    display: flex; align-items: center; justify-content: center; flex-direction: column;
+    z-index: 1000; display: none;
+  }
+  button, input { font-size: 16px; padding: 8px 15px; margin: 5px; }
+  label { font-size: 16px; }
+</style>
+</head>
+<body>
+<h1>Klasseværelse Simulator – Restart med R</h1>
+<p>Mål: Hold CO₂-niveauet lavt! Tryk R for at starte forfra.</p>
+
+<div>
+  <label for="students">Antal elever:</label>
+  <input type="number" id="students" value="10" min="1" max="30">
+</div>
+
+<div id="classroom">
+  <div id="window"></div>
+  <div id="door"></div>
+  <div id="gameOverScreen"></div>
+</div>
+
+<div id="co2BarContainer">
+  <div id="co2Bar"></div>
+</div>
+<div id="co2Text">CO₂: 400 ppm</div>
+
+<button onclick="ventilate()">Luft ud</button>
+<button onclick="wait()">Vent 1 min</button>
+<button onclick="goOutside()">Gå til frikvarter</button>
+<button onclick="comeBack()">Kom ind igen</button>
+
+<script>
+let co2 = 400;
+let students = [];
+let inClass = true;
+let windowOpen = false;
+let gameOver = false;
+let score = 0;
+
+const classroom = document.getElementById('classroom');
+const windowDiv = document.getElementById('window');
+const doorDiv = document.getElementById('door');
+const gameOverScreen = document.getElementById('gameOverScreen');
+
+// Emoji baseret på CO₂
+function getEmoji(co2) {
+  if(co2 < 800) return '😃';
+  else if(co2 < 1000) return '😐';
+  else return '🤢';
+}
+
+// Opret elever
+function createStudents() {
+  classroom.innerHTML = '';
+  classroom.appendChild(windowDiv);
+  classroom.appendChild(doorDiv);
+  classroom.appendChild(gameOverScreen);
+  students = [];
+  const num = parseInt(document.getElementById('students').value);
+  for(let i=0;i<num;i++){
+    const s = document.createElement('div');
+    s.className = 'student';
+    s.style.left = Math.random() * (classroom.clientWidth - 24) + 'px';
+    s.style.top = Math.random() * (classroom.clientHeight - 24) + 'px';
+    s.dx = (Math.random()-0.5)*1.5;
+    s.dy = (Math.random()-0.5)*1.5;
+    s.innerText = getEmoji(co2);
+    classroom.appendChild(s);
+    students.push(s);
+  }
+}
+
+// Flyt elever og opdater humør
+function moveStudents() {
+  if(gameOver) return;
+  students.forEach(s=>{
+    if(!inClass) return;
+    let x = parseFloat(s.style.left) + s.dx;
+    let y = parseFloat(s.style.top) + s.dy;
+    if(x<0 || x>classroom.clientWidth-24) s.dx*=-1;
+    if(y<0 || y>classroom.clientHeight-24) s.dy*=-1;
+    s.style.left = Math.min(Math.max(x,0), classroom.clientWidth-24)+'px';
+    s.style.top = Math.min(Math.max(y,0), classroom.clientHeight-24)+'px';
+    s.innerText = getEmoji(co2);
+  });
+  requestAnimationFrame(moveStudents);
+}
+
+// Opdater CO₂-bar
+function updateDisplay() {
+  const co2Bar = document.getElementById('co2Bar');
+  const co2Text = document.getElementById('co2Text');
+  let width = Math.min((co2-400)/(1500-400)*100,100);
+  co2Bar.style.width = width+'%';
+  if(co2<800) co2Bar.style.backgroundColor='green';
+  else if(co2<1000) co2Bar.style.backgroundColor='yellow';
+  else co2Bar.style.backgroundColor='red';
+  co2Text.innerText=`CO₂: ${Math.round(co2)} ppm`;
+  
+  if(co2>=1200 && !gameOver){
+    gameOver=true;
+    showGameOver();
+  }
+}
+
+// Game Over skærm
+function showGameOver(){
+  gameOverScreen.style.display='flex';
+  gameOverScreen.innerHTML=`<div>GAME OVER!<br>Du holdt eleverne i live i ${score} minutter<br>Tryk R for at starte forfra</div>`;
+}
+
+// Simuler CO₂ stigning pr. minut
+function wait() {
+  if(gameOver) return;
+  if(inClass){
+    const num = parseInt(document.getElementById('students').value);
+    let increase = num*(Math.random()*15+10);
+    if(windowOpen) increase *= 0.3;
+    co2+=increase;
+  } else {
+    co2 -= Math.random()*20+15;
+    if(co2<400) co2=400;
+  }
+  score++;
+  updateDisplay();
+}
+
+// Luft ud funktion
+function ventilate() {
+  if(gameOver) return;
+  windowOpen=true;
+  windowDiv.style.display='block';
+  const interval = setInterval(()=>{
+    co2-=Math.random()*40+30;
+    if(co2<=400){
+      co2=400;
+      windowOpen=false;
+      windowDiv.style.display='none';
+      clearInterval(interval);
+    }
+    updateDisplay();
+  },500);
+}
+
+// Elever går ud til frikvarter
+function goOutside(){
+  if(gameOver) return;
+  inClass=false;
+  students.forEach(s=>{
+    s.style.left='-50px';
+    s.style.top='-50px';
+  });
+}
+
+// Elever kommer ind igen
+function comeBack(){
+  if(gameOver) return;
+  inClass=true;
+  createStudents();
+}
+
+// Restart spillet
+function restartGame(){
+  co2=400;
+  score=0;
+  inClass=true;
+  windowOpen=false;
+  gameOver=false;
+  gameOverScreen.style.display='none';
+  createStudents();
+  updateDisplay();
+}
+
+// Lyt efter R-tasten
+document.addEventListener('keydown', (e)=>{
+  if(e.key.toLowerCase() === 'r') restartGame();
+});
+
+document.getElementById('students').addEventListener('change',()=>{ createStudents(); });
+
+createStudents();
+moveStudents();
+updateDisplay();
+</script>
+</body>
+</html>
